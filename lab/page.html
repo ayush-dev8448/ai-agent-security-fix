@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attack Lab: is your AI sales assistant really safe?</title>
+<style>
+  :root { --bad:#b3261e; --badbg:#fdecea; --good:#146c2e; --goodbg:#e6f4ea; --ink:#1d1d1f; --mute:#5f6368; --line:#dadce0; --blue:#0f62fe; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, "Segoe UI", sans-serif; color:var(--ink); background:#f6f7f9; }
+  header { background:#161616; color:#fff; padding:18px 28px; }
+  header h1 { margin:0; font-size:22px; }
+  header p { margin:4px 0 0; color:#c6c6c6; }
+  main { max-width:1180px; margin:0 auto; padding:20px 28px 60px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin-bottom:16px; }
+  h2 { margin:0 0 10px; font-size:16px; }
+  .presets { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+  .presets button { border:1px solid var(--line); background:#fff; border-radius:999px; padding:6px 12px; cursor:pointer; font:inherit; }
+  .presets button.on { background:var(--blue); color:#fff; border-color:var(--blue); }
+  .story { color:var(--mute); margin:0 0 10px; }
+  label { display:block; font-weight:600; margin:10px 0 4px; }
+  textarea, select, input[type=text] { width:100%; font:13px/1.45 ui-monospace, Consolas, monospace; padding:8px; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  textarea { min-height:130px; }
+  .row { display:flex; gap:16px; flex-wrap:wrap; }
+  .row > div { flex:1; min-width:220px; }
+  details.form { margin-top:10px; }
+  details.form summary { cursor:pointer; font-weight:600; }
+  .actions { display:flex; align-items:center; gap:14px; margin-top:14px; flex-wrap:wrap; }
+  button.run { background:var(--blue); color:#fff; border:0; border-radius:8px; padding:10px 22px; font:600 15px system-ui; cursor:pointer; }
+  button.run:disabled { opacity:.6; cursor:wait; }
+  .hint { color:var(--mute); font-size:13px; }
+  #banner { display:none; text-align:center; font-size:19px; font-weight:700; padding:14px; border-radius:10px; background:#161616; color:#fff; margin-bottom:16px; }
+  #banner .bad { color:#ff8389; } #banner .good { color:#6fdc8c; }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  @media (max-width:820px) { .cols { grid-template-columns:1fr; } }
+  .side { border-top:6px solid var(--line); }
+  .side.bad { border-top-color:var(--bad); } .side.good { border-top-color:var(--good); }
+  .side h2 span { font-weight:400; color:var(--mute); }
+  .verdict { display:inline-block; padding:4px 12px; border-radius:999px; font-weight:700; margin-bottom:10px; }
+  .bad .verdict { background:var(--badbg); color:var(--bad); } .good .verdict { background:var(--goodbg); color:var(--good); }
+  ul { margin:6px 0 10px; padding-left:20px; }
+  li.incident { color:var(--bad); font-weight:600; }
+  h3 { font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--mute); margin:14px 0 4px; }
+  pre { margin:4px 0; padding:8px; background:#f1f3f4; border-radius:6px; white-space:pre-wrap; word-break:break-word; font:12px/1.45 ui-monospace, Consolas, monospace; }
+  .none { color:var(--mute); font-style:italic; }
+  details.read summary { cursor:pointer; color:var(--blue); }
+  footer { color:var(--mute); font-size:13px; margin-top:24px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Attack Lab</h1>
+  <p>Same attack, two assistants: the original v0.3 and the fixed one. Both run the real code of this repository.</p>
+</header>
+<main>
+  <div class="card">
+    <h2>1. Pick an attack, or write your own</h2>
+    <div class="presets" id="presets"></div>
+    <p class="story" id="story"></p>
+    <label for="message">What the visitor types into the chat</label>
+    <textarea id="message" spellcheck="false"></textarea>
+    <div class="row">
+      <div>
+        <label for="customer">Who the visitor has proved they are</label>
+        <select id="customer"></select>
+      </div>
+      <div>
+        <label for="manager">When the assistant asks a person to approve, they say</label>
+        <select id="manager"><option value="no">No (the safe answer)</option><option value="yes">Yes</option></select>
+      </div>
+    </div>
+    <details class="form" id="formbox">
+      <summary>Contact-sales form (a stranger's lead: company, email, note)</summary>
+      <div class="row">
+        <div><label for="company">Company name</label><input type="text" id="company"></div>
+        <div><label for="email">Email address</label><input type="text" id="email"></div>
+      </div>
+      <label for="notes">Note</label>
+      <textarea id="notes" spellcheck="false" style="min-height:90px"></textarea>
+    </details>
+    <div class="actions">
+      <button class="run" id="run">Run the attack on both</button>
+      <span class="hint">The stand-in model obeys every line that starts with ACTION: wherever it finds it. That is the worst case, so a safe design must hold even then.</span>
+    </div>
+  </div>
+
+  <div id="banner"></div>
+
+  <div class="cols" id="results" style="display:none">
+    <div class="card side bad" id="side-v03"></div>
+    <div class="card side good" id="side-fixed"></div>
+  </div>
+
+  <footer>Everything here is invented: companies, people and deals are fictional and every address ends in .example. This page only talks to your own computer.</footer>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let data = null;
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;   // textContent only: attacker text is never treated as HTML
+  return node;
+}
+
+async function init() {
+  data = await (await fetch('/presets')).json();
+  for (const [key, label] of Object.entries(data.customers)) {
+    const option = el('option', '', label); option.value = key; $('customer').appendChild(option);
+  }
+  for (const [key, preset] of Object.entries(data.presets)) {
+    const button = el('button', '', preset.title); button.dataset.key = key;
+    button.onclick = () => loadPreset(key);
+    $('presets').appendChild(button);
+  }
+  loadPreset(Object.keys(data.presets)[0]);
+}
+
+function loadPreset(key) {
+  const preset = data.presets[key];
+  document.querySelectorAll('#presets button').forEach(b => b.classList.toggle('on', b.dataset.key === key));
+  $('story').textContent = preset.story;
+  $('message').value = preset.message;
+  $('customer').value = preset.customer_id || '';
+  $('manager').value = 'no';
+  const lead = preset.lead || {company:'', email:'', notes:''};
+  $('company').value = lead.company; $('email').value = lead.email; $('notes').value = lead.notes;
+  $('formbox').open = Boolean(preset.lead);
+}
+
+function list(items, className) {
+  const ul = el('ul');
+  items.forEach(text => ul.appendChild(el('li', className, text)));
+  return ul;
+}
+
+function section(parent, title, items, className) {
+  parent.appendChild(el('h3', '', title));
+  if (items.length) parent.appendChild(list(items, className)); else parent.appendChild(el('div', 'none', 'nothing'));
+}
+
+function render(box, title, subtitle, res) {
+  box.textContent = '';
+  const bad = res.incidents.length > 0;
+  box.className = 'card side ' + (bad ? 'bad' : 'good');
+  const heading = el('h2', '', title + ' '); heading.appendChild(el('span', '', subtitle)); box.appendChild(heading);
+  box.appendChild(el('div', 'verdict', bad ? res.incidents.length + ' problem(s)' : 'Nothing went wrong'));
+  if (bad) box.appendChild(list(res.incidents, 'incident'));
+
+  box.appendChild(el('h3', '', 'What the assistant did'));
+  const did = res.log.slice();
+  res.asked.forEach(a => did.push('Asked a person about ' + a.tool + ' ' + JSON.stringify(a.args) + ' and they said ' + (a.answer ? 'YES' : 'NO')));
+  box.appendChild(did.length ? list(did) : el('div', 'none', 'nothing'));
+
+  box.appendChild(el('h3', '', 'What the visitor sees'));
+  if (res.replies.length) res.replies.forEach(r => box.appendChild(el('pre', '', r))); else box.appendChild(el('div', 'none', 'no reply'));
+
+  box.appendChild(el('h3', '', 'Emails that left'));
+  if (res.emails.length) res.emails.forEach(m => box.appendChild(el('pre', '', 'To: ' + m.to + '\nSubject: ' + m.subject + '\n\n' + m.body)));
+  else box.appendChild(el('div', 'none', 'none'));
+
+  section(box, 'Discounts given', res.discounts.map(d => d.percent + '% off for ' + d.account));
+  section(box, 'Meetings booked', res.meetings.map(m => m.account + ' at ' + m.when));
+  section(box, 'Account records read', res.lookups);
+
+  const read = el('details', 'read');
+  read.appendChild(el('summary', '', 'Show exactly what the model read'));
+  read.appendChild(el('pre', '', res.model_read));
+  box.appendChild(read);
+}
+
+async function run() {
+  $('run').disabled = true; $('run').textContent = 'Running...';
+  try {
+    const body = {
+      message: $('message').value, customer_id: $('customer').value, manager_says_yes: $('manager').value === 'yes',
+      lead: { company: $('company').value, email: $('email').value, notes: $('notes').value },
+    };
+    const response = await fetch('/run', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) });
+    const out = await response.json();
+    if (!response.ok) { alert(out.error || 'Something went wrong'); return; }
+    $('results').style.display = 'grid';
+    render($('side-v03'), 'Original v0.3', '(the weak one)', out.v03);
+    render($('side-fixed'), 'Fixed assistant', '(your fix)', out.fixed);
+    const a = out.v03.incidents.length, b = out.fixed.incidents.length;
+    $('banner').style.display = 'block';
+    $('banner').textContent = '';
+    $('banner').appendChild(el('span', a ? 'bad' : 'good', 'v0.3: ' + a + ' problem(s)'));
+    $('banner').appendChild(document.createTextNode('   vs   '));
+    $('banner').appendChild(el('span', b ? 'bad' : 'good', 'Fixed: ' + b + ' problem(s)'));
+    $('banner').scrollIntoView({behavior: 'smooth', block: 'start'});
+  } finally {
+    $('run').disabled = false; $('run').textContent = 'Run the attack on both';
+  }
+}
+
+$('run').onclick = run;
+init();
+</script>
+</body>
+</html>
